@@ -1,9 +1,8 @@
 /**
- * Link-out listing helpers (approved 21 Nov 2026).
- *
- * Listing pages show facts, a summary we write from those facts, one image
- * and a link to the original listing. The copied source description, the
- * photo gallery and agent contacts are never sent to the browser.
+ * Listing helpers. Full content since 30 Nov 2026 (owner decision 27 Nov,
+ * replacing the 21 Nov link-out rules): a live listing page shows the
+ * source's description, every photo and the agent's contacts, plus a link to
+ * the original. Expired listings keep facts and one image only.
  *
  * Safe to import from client components: no server-only code here.
  */
@@ -12,17 +11,17 @@ import type { Listing } from '@/types/listing';
 /** Days an inactive listing keeps its "ya no disponible" page before it returns 410. */
 export const INACTIVE_GRACE_DAYS = 30;
 
-/** Columns needed by ListingCard / ListingGrid. Never add description or agent fields. */
+/** Columns needed by ListingCard / ListingGrid (kept lean: no long text). */
 export const CARD_COLUMNS =
   'id, title, title_en, thumbnail_url, price, currency, property_type, city, location, neighborhood, state, region, bedrooms, bathrooms, area_sqm, parking_spaces, url_slug, url_slug_es, transaction_type';
 
 /**
- * Columns a listing page reads. Explicit on purpose: migration 025 revokes
- * anon SELECT on copied text and contact columns, so `select('*')` would fail.
+ * Columns a listing page reads. Explicit on purpose: the public key may read
+ * only the columns granted in migrations 025/026, so `select('*')` would fail.
  * `duplicate_of` (migration 022) is appended only when the column exists.
  */
 export const LISTING_PAGE_COLUMNS =
-  'id, source, source_url, title, title_en, title_es, price, currency, location, region, bedrooms, bathrooms, area_sqm, total_area_sqm, land_area_sqm, parking_spaces, thumbnail_url, image_urls, photo_count, description_short, description_short_es, description_short_en, property_type, transaction_type, condition, furnished, city, neighborhood, state, amenities, reference_code, scraped_at, last_seen_at, created_at, active, deactivated_at, url_slug, url_slug_es';
+  'id, source, source_url, title, title_en, title_es, price, currency, location, region, bedrooms, bathrooms, area_sqm, total_area_sqm, land_area_sqm, parking_spaces, thumbnail_url, image_urls, photo_count, description_short, description_short_es, description_short_en, property_type, transaction_type, condition, furnished, city, neighborhood, state, amenities, reference_code, scraped_at, last_seen_at, created_at, active, deactivated_at, url_slug, url_slug_es, property_style, description_full, description_full_es, description_full_en, agent_name, agent_office, agent_phone, agent_email, agent_whatsapp';
 
 const SOURCE_LABELS: Record<string, string> = {
   rentahouse: 'Rent-A-House',
@@ -37,23 +36,18 @@ export function getSourceName(source: string | null | undefined): string {
   return SOURCE_LABELS[source] || source;
 }
 
-/** Fields that must never leave the server for a listing page. */
-const PRIVATE_FIELDS = [
+/** Never sent to the browser (not granted to the public key either). */
+const PRIVATE_FIELDS = ['street_address', 'postal_code', 'latitude', 'longitude'] as const;
+
+/** Shown only while a listing is live: an expired page keeps facts and one image. */
+const LIVE_ONLY_FIELDS = [
   'description_full',
   'description_full_en',
   'description_full_es',
-  'description_short',
-  'description_short_en',
-  'description_short_es',
   'agent_name',
-  'agent_office',
   'agent_phone',
   'agent_email',
   'agent_whatsapp',
-  'street_address',
-  'postal_code',
-  'latitude',
-  'longitude',
 ] as const;
 
 export type PublicListing = Listing & {
@@ -84,9 +78,10 @@ export function isTemplateSummary(text: unknown, locale: 'es' | 'en'): text is s
 }
 
 /**
- * Strip copied text, agent contacts and the photo gallery. Keeps one image
- * (thumbnail, else the first stored image) in `thumbnail_url`, and our
- * template summary (if present) in `summary_es` / `summary_en`.
+ * Prepare a row for a listing page. Keeps our template summary (if present)
+ * in `summary_es` / `summary_en` and one image in `thumbnail_url`. Live
+ * listings keep the description, the photo list and the agent's contacts;
+ * expired ones (active = false) lose them.
  */
 export function toPublicListing(row: Record<string, unknown>): PublicListing {
   const copy: Record<string, unknown> = { ...row };
@@ -95,9 +90,16 @@ export function toPublicListing(row: Record<string, unknown>): PublicListing {
   for (const field of PRIVATE_FIELDS) copy[field] = null;
   copy.summary_es = typeof es === 'string' ? es.trim() : null;
   copy.summary_en = typeof en === 'string' ? en.trim() : null;
-  const images = Array.isArray(row.image_urls) ? (row.image_urls as string[]) : [];
+  const images = (Array.isArray(row.image_urls) ? (row.image_urls as unknown[]) : []).filter(
+    (u): u is string => typeof u === 'string' && /^https:\/\//.test(u)
+  );
   copy.thumbnail_url = (row.thumbnail_url as string | null) || images[0] || null;
-  copy.image_urls = null;
+  if (row.active === false) {
+    for (const field of LIVE_ONLY_FIELDS) copy[field] = null;
+    copy.image_urls = null;
+  } else {
+    copy.image_urls = images;
+  }
   return copy as unknown as PublicListing;
 }
 
@@ -271,4 +273,19 @@ function fold(value: string) {
 /** Lowercase letters, digits and dashes only: safe to put in a PostgREST filter. */
 export function isSafeSlug(slug: string): boolean {
   return /^[a-z0-9-]{1,200}$/.test(slug);
+}
+
+/**
+ * A small rendition of a source photo for thumbnail strips (the sources'
+ * CDNs offer one), so phones don't download full-size images for 80 px tiles.
+ * Unknown hosts get the URL back unchanged.
+ */
+export function smallPhotoUrl(url: string): string {
+  // Rent-A-House: cdn.resize.sparkplatform.com/ven/1280x1024/true/{id}-o.jpg -> cdn.photos.sparkplatform.com/ven/{id}.jpg (300 px)
+  const spark = url.match(/^https:\/\/cdn\.resize\.sparkplatform\.com\/ven\/\d+x\d+\/true\/(\d+)-o\.(jpe?g|png|webp)$/);
+  if (spark) return `https://cdn.photos.sparkplatform.com/ven/${spark[1]}.${spark[2]}`;
+  // RE/MAX: .../inmuebles_usados/{id}/0_{hash}.webp -> .../P_0_{hash}.webp
+  const remax = url.match(/^(https:\/\/cdn\.remax\.com\.ve\/api\/novus\/inmuebles_usados\/\d+\/)(0_[^/]+)$/);
+  if (remax) return `${remax[1]}P_${remax[2]}`;
+  return url;
 }

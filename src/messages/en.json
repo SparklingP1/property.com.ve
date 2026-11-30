@@ -135,7 +135,7 @@
     "totalArea": "Total Area:",
     "reference": "Reference:",
     "amenities": "Amenities",
-    "listedBy": "Listed By",
+    "listedBy": "Listed by",
     "description": "Description",
     "viewFullListing": "View Full Listing",
     "viewOnSource": "View on {source}",
@@ -156,7 +156,14 @@
     "lastSeenLine": "Last seen: {date}",
     "linkOutNote": "Property.com.ve gathers properties listed on other portals. The photos, full description and the advertiser's contact details are on the original listing on {source}.",
     "opensInNewTab": "(opens in a new tab)",
-    "viewPhotosOn": "See all {count} photos on {source}"
+    "viewPhotosOn": "See all {count} photos on {source}",
+    "contactAgent": "Contact the agent",
+    "call": "Call",
+    "whatsapp": "WhatsApp",
+    "emailAgent": "Send an email",
+    "descriptionInSpanish": "Original description in Spanish.",
+    "contactNote": "Mention that you saw this property on Property.com.ve.",
+    "sourceNote": "Listing published on {source}."
   },
   "results": {
     "propertiesFound": "{count} Properties Found",

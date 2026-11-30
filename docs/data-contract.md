@@ -1,5 +1,22 @@
 # Listing data contract (scraper → web pages)
 
+**Full content since 30 Nov 2026** (owner decision 27 Nov 2026, #503,
+replacing the 21 Nov link-out rules below where they conflict): the scraper
+keeps the source's description (`description_full`, `description_full_es`;
+`description_full_en` = the old Gemini translation where one exists, else
+null), every photo URL at the source's CDN (`image_urls`, ~1280 px; the page
+shows small renditions in thumbnail strips) and the agent's name and
+contacts (`agent_*`; Rent-A-House shows only the agent and office name).
+Robots rules are not applied; the pace stays at 10 s (Rent-A-House) and
+20 s (RE/MAX) per request. `translation_model = 'full-v1'` marks rows
+written with full content; `'template-v1'` rows (22-29 Nov) are re-fetched
+first. Migration 026 lets the public key read these columns. Live listing
+pages show the gallery, description and contact buttons and are listed in
+`/sitemap-listings.xml`; expired pages still show facts and one image only.
+Takedown: remove a listing or an agent's details within a day of a request.
+
+---
+
 From the link-out scraper (`scraper/run.py`, Nov 2026). The scraper owns
 these columns; the pages read them. Owner decision 21 Nov 2026: aggregator
 ("link-out") style — facts, one thumbnail, our own summary, a clear link to

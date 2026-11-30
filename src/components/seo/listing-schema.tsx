@@ -14,9 +14,8 @@ const ACCOMMODATION_TYPES: Record<string, string> = {
 };
 
 /**
- * RealEstateListing markup for active listings only. Every value comes from
- * the listing's facts; nothing is derived from the source description, and
- * fields we do not hold (posting date, seller) are left out.
+ * RealEstateListing markup for active listings only. Values come from the
+ * listing's facts; datePosted is when we first saw it.
  */
 export function ListingSchema({ listing, locale, url }: ListingSchemaProps) {
   const title = (locale === 'en' ? listing.title_en || listing.title : listing.title) || undefined;
@@ -50,7 +49,11 @@ export function ListingSchema({ listing, locale, url }: ListingSchemaProps) {
     description: getListingSummary(listing, locale),
     url,
     inLanguage: locale === 'en' ? 'en' : 'es-VE',
-    image: listing.thumbnail_url || undefined,
+    image:
+      Array.isArray(listing.image_urls) && listing.image_urls.length > 0
+        ? listing.image_urls.slice(0, 10)
+        : listing.thumbnail_url || undefined,
+    datePosted: listing.created_at || undefined,
     about,
     offers:
       listing.price && listing.price > 0

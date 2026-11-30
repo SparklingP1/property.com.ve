@@ -156,7 +156,14 @@
     "lastSeenLine": "Visto por última vez: {date}",
     "linkOutNote": "Property.com.ve reúne inmuebles publicados en otros portales. Las fotos, la descripción completa y el contacto del anunciante están en el anuncio original en {source}.",
     "opensInNewTab": "(se abre en una pestaña nueva)",
-    "viewPhotosOn": "Ver las {count} fotos en {source}"
+    "viewPhotosOn": "Ver las {count} fotos en {source}",
+    "contactAgent": "Contactar al agente",
+    "call": "Llamar",
+    "whatsapp": "WhatsApp",
+    "emailAgent": "Enviar correo",
+    "descriptionInSpanish": "Descripción original en español.",
+    "contactNote": "Menciona que viste este inmueble en Property.com.ve.",
+    "sourceNote": "Anuncio publicado en {source}."
   },
   "results": {
     "propertiesFound": "{count} Inmuebles Encontrados",

@@ -11,7 +11,12 @@ import {
   Car,
   Home,
   CheckCircle2,
+  Phone,
+  Mail,
+  MessageCircle,
+  User,
 } from 'lucide-react';
+import { ListingImages } from './listing-images';
 import { useTranslations, useLocale } from 'next-intl';
 import {
   formatListingDate,
@@ -22,9 +27,9 @@ import {
 } from '@/lib/listing-public';
 
 interface ListingDetailProps {
-  /** Already passed through toPublicListing(): no description, gallery or agent contacts. */
+  /** Already passed through toPublicListing() (expired rows arrive without description, gallery or contacts). */
   listing: PublicListing;
-  /** Inactive listings: no link-out button, price shown as the last listed price. */
+  /** Inactive listings: no contacts or source button, price shown as the last listed price. */
   unavailable?: boolean;
 }
 
@@ -120,6 +125,14 @@ export function ListingDetail({ listing, unavailable = false }: ListingDetailPro
   };
 
   const image = listing.thumbnail_url;
+  const gallery = Array.isArray(listing.image_urls) ? listing.image_urls : [];
+  const descriptionEs = listing.description_full_es || listing.description_full || null;
+  const description =
+    locale === 'en' ? listing.description_full_en || descriptionEs : descriptionEs;
+  const descriptionIsSpanish = locale === 'en' && !listing.description_full_en && !!descriptionEs;
+  const agentPhone = listing.agent_phone?.replace(/[^\d+]/g, '') || null;
+  const agentWhatsapp = listing.agent_whatsapp?.replace(/\D/g, '') || null;
+  const hasContact = !unavailable && !!(listing.agent_name || agentPhone || agentWhatsapp || listing.agent_email);
   const displayTitle = (locale === 'en' ? listing.title_en || listing.title : listing.title) || '';
   const summary = getListingSummary(listing, locale, { includePrice: !unavailable });
   const sourceName = getSourceName(listing.source);
@@ -135,34 +148,25 @@ export function ListingDetail({ listing, unavailable = false }: ListingDetailPro
 
   return (
     <div>
-      <div className="relative aspect-[4/3] md:aspect-[16/9] overflow-hidden rounded-xl bg-muted mb-6">
-        {image ? (
-          <Image
-            src={image}
-            alt={displayTitle}
-            fill
-            className="object-cover object-center"
-            sizes="(max-width: 1024px) 100vw, 66vw"
-            priority
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <span className="text-muted-foreground">{t('noImagesAvailable')}</span>
-          </div>
-        )}
-      </div>
-      {!unavailable && listing.photo_count && listing.photo_count > 1 && listing.source_url && (
-        <p className="-mt-4 mb-6 text-sm">
-          <a
-            href={listing.source_url}
-            target="_blank"
-            rel="nofollow noopener noreferrer"
-            className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
-          >
-            {t('viewPhotosOn', { count: listing.photo_count, source: sourceName })}
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-        </p>
+      {!unavailable && gallery.length > 0 ? (
+        <ListingImages images={gallery} title={displayTitle} />
+      ) : (
+        <div className="relative aspect-[4/3] md:aspect-[16/9] overflow-hidden rounded-xl bg-muted mb-6">
+          {image ? (
+            <Image
+              src={image}
+              alt={displayTitle}
+              fill
+              className="object-cover object-center"
+              sizes="(max-width: 1024px) 100vw, 66vw"
+              priority
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center">
+              <span className="text-muted-foreground">{t('noImagesAvailable')}</span>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
@@ -252,10 +256,20 @@ export function ListingDetail({ listing, unavailable = false }: ListingDetailPro
         )}
       </div>
 
-      <div className="mb-6">
-        <h2 className="text-xl font-semibold mb-3">{t('summary')}</h2>
-        <p className="text-muted-foreground leading-relaxed">{summary}</p>
-      </div>
+      {!unavailable && description ? (
+        <div className="mb-6">
+          <h2 className="text-xl font-semibold mb-3">{t('description')}</h2>
+          <p className="text-foreground/90 leading-relaxed whitespace-pre-line break-words">{description}</p>
+          {descriptionIsSpanish && (
+            <p className="text-xs text-muted-foreground mt-2">{t('descriptionInSpanish')}</p>
+          )}
+        </div>
+      ) : (
+        <div className="mb-6">
+          <h2 className="text-xl font-semibold mb-3">{t('summary')}</h2>
+          <p className="text-muted-foreground leading-relaxed">{summary}</p>
+        </div>
+      )}
 
       {(displayStyle ||
         listing.condition ||
@@ -321,16 +335,63 @@ export function ListingDetail({ listing, unavailable = false }: ListingDetailPro
       )}
 
       <div className="bg-primary-50 rounded-xl p-6">
-        {!unavailable && (
+        {hasContact && (
+          <div className="mb-5">
+            <h2 className="text-xl font-semibold mb-3">{t('contactAgent')}</h2>
+            {listing.agent_name && (
+              <p className="flex items-center gap-2 mb-1">
+                <User className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <span className="text-muted-foreground">{t('listedBy')}</span>
+                <span className="font-medium">{listing.agent_name}</span>
+              </p>
+            )}
+            {listing.agent_office && (
+              <p className="text-sm text-muted-foreground mb-3">{listing.agent_office}</p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {agentWhatsapp && (
+                <a
+                  href={`https://wa.me/${agentWhatsapp}`}
+                  target="_blank"
+                  rel="nofollow noopener noreferrer"
+                  className="inline-flex items-center px-4 py-2 rounded-lg bg-[#25D366] text-white font-semibold hover:opacity-90"
+                >
+                  <MessageCircle className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {t('whatsapp')}
+                </a>
+              )}
+              {agentPhone && (
+                <a
+                  href={`tel:${agentPhone}`}
+                  className="inline-flex items-center px-4 py-2 rounded-lg bg-primary text-white font-semibold hover:bg-primary-700"
+                >
+                  <Phone className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {t('call')} {listing.agent_phone}
+                </a>
+              )}
+              {listing.agent_email && (
+                <a
+                  href={`mailto:${listing.agent_email}`}
+                  className="inline-flex items-center px-4 py-2 rounded-lg border border-primary text-primary font-semibold hover:bg-primary/5"
+                >
+                  <Mail className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {t('emailAgent')}
+                </a>
+              )}
+            </div>
+            {(agentPhone || agentWhatsapp || listing.agent_email) && (
+              <p className="text-xs text-muted-foreground mt-3">{t('contactNote')}</p>
+            )}
+          </div>
+        )}
+        {!unavailable && listing.source_url && (
           <>
-            <p className="text-muted-foreground text-sm mb-4">
-              {t('linkOutNote', { source: sourceName })}
-            </p>
+            <p className="text-muted-foreground text-sm mb-3">{t('sourceNote', { source: sourceName })}</p>
             <a
               href={listing.source_url}
               target="_blank"
               rel="nofollow noopener noreferrer"
-              className="inline-flex items-center justify-center w-full sm:w-auto px-6 py-3 bg-primary text-white rounded-lg font-semibold hover:bg-primary-700 transition-colors"
+              className="inline-flex items-center text-primary font-semibold hover:underline"
             >
               {t('viewOriginalOn', { source: sourceName })}
               <ExternalLink className="ml-2 h-4 w-4" aria-hidden="true" />
