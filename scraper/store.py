@@ -1,4 +1,4 @@
-"""Supabase storage for the link-out scraper.
+"""Supabase storage for the listing scraper.
 
 Every write goes through this class so that `dry_run=True` really writes
 nothing (no rows, no images): it only counts what it would have done.
@@ -22,8 +22,12 @@ from facts import (
 logger = logging.getLogger(__name__)
 
 BUCKET = "property-images"
+# translation_model marks how a row was last written: "template-v1" = the
+# 22-29 Nov 2026 link-out scraper (no description, photos or contacts);
+# CONTENT_VERSION = full content. run.py re-fetches template-v1 rows first.
+CONTENT_VERSION = "full-v1"
 INDEX_COLUMNS = ("id,source_url,active,deactivated_at,last_seen_at,scraped_at,created_at,"
-                 "thumbnail_url,price,currency,transaction_type,property_type")
+                 "thumbnail_url,price,currency,transaction_type,property_type,translation_model")
 
 
 def now_iso() -> str:
@@ -162,8 +166,10 @@ class Store:
 
     # ------------------------------------------------------------------ row building
     def build_row(self, f: ListingFacts, existing: Optional[dict], thumb_url: Optional[str]) -> dict:
-        """Columns we write. Existing rows keep their title, slugs and thumbnail;
-        copied text and personal contact data are cleared."""
+        """Columns we write. Existing rows keep their title, slugs, thumbnail
+        and English description; everything the source shows is refreshed.
+        Full content (owner decision 27 Nov 2026): the source's description,
+        every photo URL and the agent's contacts are kept."""
         live = (f.transaction_type != "rent") or self.rentals_active
         ts = now_iso()
         row = {
@@ -192,25 +198,20 @@ class Store:
             "reference_code": f.reference_code,
             "photo_count": f.photo_count,
             "price_per_sqm": round(f.price / f.area_sqm, 2) if f.price and f.area_sqm else None,
-            # our own text, from the facts
+            # our template summary: card text and meta description
             "description_short": summary_es(f),
             "description_short_es": summary_es(f),
             "description_short_en": summary_en(f),
-            "translation_model": "template-v1",
+            "translation_model": CONTENT_VERSION,
             "translated_at": ts,
-            # link-out rules: no copied description, no personal contacts
-            "description_full": None,
-            "description_full_es": None,
-            "description_full_en": None,
-            "agent_name": None,
-            "agent_phone": None,
-            "agent_email": None,
-            "agent_whatsapp": None,
+            # the source's own text and the agent's contacts, as published
+            "description_full": f.description,
+            "description_full_es": f.description,
+            "agent_name": f.agent_name,
+            "agent_phone": f.agent_phone,
+            "agent_email": f.agent_email,
+            "agent_whatsapp": f.agent_whatsapp,
             "agent_office": {"rentahouse": "Rent-A-House", "remax": "RE/MAX Venezuela"}.get(f.source),
-            "street_address": None,
-            "postal_code": None,
-            "latitude": None,
-            "longitude": None,
             "scraped_at": ts,
             "last_seen_at": ts,
             "active": live,
@@ -223,7 +224,11 @@ class Store:
         if existing:
             thumb = existing.get("thumbnail_url") or thumb_url
             row["thumbnail_url"] = thumb
-            row["image_urls"] = [thumb] if thumb else []
+            if f.photo_urls:
+                row["image_urls"] = f.photo_urls
+            # an English description (old Gemini translation) stays unless the source text is gone
+            if not f.description:
+                row["description_full_en"] = None
         else:
             pid = property_id_for(f.source_url)
             row.update({
@@ -231,7 +236,8 @@ class Store:
                 "title_es": title_es(f),
                 "title_en": title_en(f),
                 "thumbnail_url": thumb_url,
-                "image_urls": [thumb_url] if thumb_url else [],
+                "image_urls": f.photo_urls or ([thumb_url] if thumb_url else []),
+                "description_full_en": None,
                 "url_slug": url_slug_en(f, pid),
                 "url_slug_es": url_slug_es(f, pid),
                 "has_360_tour": False,

@@ -1,8 +1,8 @@
 """Rent-A-House Venezuela (rentahouse.com.ve).
 
 Discovery: the property-details sitemap, which lists every live listing on one
-URL. robots.txt asks for `Crawl-delay: 10` and `Disallow: /*?`, so we never
-request a URL with a query string and fetch one page at a time, 10 s apart.
+URL. We fetch one page at a time, 10 s apart (a moderate pace so the server
+is not blocked; robots.txt is no longer applied, owner decision 27 Nov 2026).
 Listing pages are server-rendered HTML: plain HTTP, no browser.
 """
 
@@ -15,7 +15,7 @@ from xml.etree import ElementTree
 
 from bs4 import BeautifulSoup
 
-from facts import ListingFacts
+from facts import ListingFacts, clean_description
 from polite_http import PoliteFetcher
 
 logger = logging.getLogger(__name__)
@@ -204,8 +204,46 @@ def parse(url: str, html: str) -> Optional[ListingFacts]:
                         break
     f.photo_count = len(ids) or None
     f.first_photo_url = first_640 or first_any
+    f.photo_urls = _photo_urls(soup)
+    if f.photo_urls:
+        f.photo_count = max(f.photo_count or 0, len(f.photo_urls))
+
+    # The source's own description
+    for h in soup.find_all("h2"):
+        if h.get_text(strip=True).lower() in ("descripción", "descripcion"):
+            box = h.parent if h.parent and "propertyDescription" in (h.parent.get("class") or []) else None
+            parts = box.find_all("p") if box else [h.find_next("p")]
+            f.description = clean_description("\n".join(p.get_text("\n") for p in parts if p))
+            break
+
+    # Agent: "Tu consulta llegará a <strong>Name</strong> y a la oficina <strong>Office</strong>".
+    # Rent-A-House shows no agent phone or e-mail (the tel: links on the page are its own).
+    rec = soup.find("p", class_="lead-recipients")
+    if rec:
+        strongs = [s_.get_text(" ", strip=True) for s_ in rec.find_all("strong")]
+        if strongs and strongs[0]:
+            f.agent_name = strongs[0] + (f" · {strongs[1]}" if len(strongs) > 1 and strongs[1] else "")
 
 
     if f.price is None and not f.area_sqm and not f.bedrooms:
         return None   # not a listing page we understand
     return f
+
+
+def _photo_urls(soup) -> list:
+    """Every gallery photo once, in page order, at about 1280 px wide."""
+    out, seen = [], set()
+    for img in soup.find_all("img"):
+        srcset = img.get("data-srcset") or ""
+        if "sparkplatform" not in srcset:
+            continue
+        pid = re.findall(r"/ven/(?:\d+x\d+/true/)?(\d{10,})", srcset)
+        if not pid or pid[0] in seen:
+            continue
+        cands = re.findall(r"(https://\S+?\.(?:jpe?g|png|webp))\s+(\d+)w", srcset)
+        if not cands:
+            continue
+        seen.add(pid[0])
+        fit = [u for u, w in cands if int(w) <= 1280]
+        out.append(fit[-1] if fit else cands[0][0])
+    return out

@@ -1,6 +1,7 @@
 """RE/MAX Venezuela (www.remax.com.ve).
 
-robots.txt allows everything with `Crawl-delay: 1`. Its sitemap.xml is a
+robots.txt is no longer applied (owner decision 27 Nov 2026); it allows
+everything with `Crawl-delay: 1` anyway. Its sitemap.xml is a
 stale static file (2025), so discovery walks the server-rendered search
 results for the whole country (`/inmuebles/{venta|alquiler}?ubi=VEN&page=N`,
 27 listings a page), one request every 2 s. Detail pages are server-rendered
@@ -17,7 +18,7 @@ from typing import Optional
 
 from bs4 import BeautifulSoup
 
-from facts import ListingFacts
+from facts import ListingFacts, clean_description
 from polite_http import PoliteFetcher
 
 logger = logging.getLogger(__name__)
@@ -278,6 +279,51 @@ def parse(url: str, html: str) -> Optional[ListingFacts]:
         f.first_photo_url = first_small if (first_small and first_small.endswith(small_name)) else first_full
     else:
         f.first_photo_url = first_small
+
+    f.photo_urls = []
+    seen_h = set()
+    for img in soup.find_all("img"):
+        src = img.get("src") or img.get("data-src") or ""
+        if "cdn.remax.com.ve" not in src or f"/{lid}/" not in src:
+            continue
+        name = src.rsplit("/", 1)[-1]
+        if name.startswith(("OG_", "P_")) or name in seen_h:
+            continue
+        seen_h.add(name)
+        f.photo_urls.append(src)
+
+    # The source's own description (keeps line breaks; JSON-LD is cut at ~650 chars)
+    desc_el = soup.find("div", class_="texto-descripcion")
+    if desc_el:
+        f.description = clean_description(desc_el.get_text("\n"))
+    if not f.description:
+        m = re.search(r"Descripci[oó]n\s+(.+?)\s+Datos del inmueble", text, re.S)
+        f.description = clean_description(m.group(1)) if m else None
+
+    # Agent: the contact block beside the listing
+    box = soup.find("div", class_="agente-contenedor") or soup.find("div", class_="contacto-agente")
+    if box:
+        for img in box.find_all("img"):
+            if "asesores" in (img.get("src") or "") and img.get("alt"):
+                f.agent_name = img["alt"].strip()
+                break
+        tel = box.find("a", href=re.compile(r"^tel:"))
+        if tel:
+            f.agent_phone = tel["href"][4:].replace("-", "").strip() or None
+        wa = box.find("a", href=re.compile(r"wa\.me/\d+"))
+        if wa:
+            f.agent_whatsapp = "+" + re.search(r"wa\.me/(\d+)", wa["href"]).group(1)
+        mail = box.find("a", href=re.compile(r"^mailto:[^?]"))
+        if mail:
+            f.agent_email = mail["href"][7:].split("?")[0].strip() or None
+    if not f.agent_name:
+        for img in soup.find_all("img"):
+            if "novus/perfil" in (img.get("src") or "") and "asesores" in img["src"] and img.get("alt"):
+                f.agent_name = img["alt"].strip()
+                break
+    if not f.agent_email:
+        m = re.search(r"[\w.+-]+@[\w.-]*remax[\w.-]*\.ve", html)
+        f.agent_email = m.group(0) if m else None
 
     if f.price is None and not f.area_sqm:
         return None

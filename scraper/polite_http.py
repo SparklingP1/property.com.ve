@@ -1,6 +1,9 @@
-"""A polite HTTP fetcher: obeys robots.txt (including `*` and `$` wildcards,
-which urllib.robotparser does not understand), waits the site's crawl-delay
-between requests to the same host, and fetches one URL at a time."""
+"""A polite HTTP fetcher: waits a set delay between requests to the same
+host, backs off on 429/5xx, and fetches one URL at a time.
+
+robots.txt rules are not applied by default since 27 Nov 2026 (owner
+decision); `obey_robots=True` brings back the Disallow check and robots'
+crawl-delay (the parser below understands `*` and `$` wildcards)."""
 
 from __future__ import annotations
 
@@ -107,7 +110,7 @@ class FetchResult:
 
 
 class PoliteFetcher:
-    def __init__(self, min_delay: dict = None, timeout: float = 30.0):
+    def __init__(self, min_delay: dict = None, timeout: float = 30.0, obey_robots: bool = False):
         """min_delay: {host: seconds}; the larger of this and robots' crawl-delay applies."""
         self.client = httpx.Client(
             # Redirects are followed by hand in get(), so every hop gets the
@@ -116,6 +119,7 @@ class PoliteFetcher:
             headers={"User-Agent": USER_AGENT, "Accept-Language": "es-VE,es;q=0.9,en;q=0.5"},
         )
         self.min_delay = min_delay or {}
+        self.obey_robots = obey_robots
         self.robots: dict = {}
         self.last_hit: dict = {}
         self.requests = 0
@@ -178,7 +182,7 @@ class PoliteFetcher:
     def _get_one(self, url: str, binary: bool, check_robots: bool) -> FetchResult:
         """One request (with 429/5xx retries), no redirect following."""
         host = self._host(url)
-        if check_robots:
+        if check_robots and self.obey_robots:
             rules = self.rules_for(url)
             if not rules.allowed(url):
                 return FetchResult(url, 0, error="disallowed by robots.txt")

@@ -1,13 +1,11 @@
-"""Link-out data model: the facts we keep about a listing, and the text we
-generate from them.
+"""Listing data model: what we keep about a listing, and the short text we
+generate from its facts.
 
-Rules (owner decision, 21 Nov 2026):
-- keep facts only (price, currency, areas, rooms, baths, parking, type,
-  sale/rent, state/city/neighbourhood, source, source URL, first/last seen);
-- one thumbnail image, stored by us;
-- no agent names, phones, e-mails or WhatsApp numbers;
-- no copy of the source's description: our own short summary, generated
-  deterministically from the facts by a template (no LLM, nothing invented).
+Owner decision 27 Nov 2026 (replaces the 21 Nov link-out rules): a full
+portal. Keep the facts, the source's own description, every photo URL and
+the agent's name and contacts as the source publishes them. Listings are
+taken down within a day of a complaint. Our template summary (no LLM,
+nothing invented) stays as the card text and meta description.
 """
 
 from __future__ import annotations
@@ -74,6 +72,13 @@ class ListingFacts:
     first_photo_url: Optional[str] = None    # source URL of photo #1 (small size)
     has_video: bool = False
     has_360_tour: bool = False
+    # Full content (27 Nov 2026)
+    description: Optional[str] = None        # the source's own text, as written (Spanish)
+    photo_urls: list = field(default_factory=list)   # every photo, source CDN, large size, in order
+    agent_name: Optional[str] = None
+    agent_phone: Optional[str] = None
+    agent_email: Optional[str] = None
+    agent_whatsapp: Optional[str] = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -350,3 +355,22 @@ def extract_region(location: str) -> str:
         if region.lower() in loc:
             return region
     return ""
+
+
+def clean_description(text: Optional[str], limit: int = 8000) -> Optional[str]:
+    """Tidy a source description: trim each line, collapse runs of blank
+    lines and inner spaces, keep the line breaks. None if empty."""
+    if not text:
+        return None
+    lines = [re.sub(r"[ \t\u00a0]+", " ", ln).strip() for ln in str(text).replace("\r", "").split("\n")]
+    out, blank = [], False
+    for ln in lines:
+        if not ln:
+            if out and not blank:
+                out.append("")
+            blank = True
+            continue
+        out.append(ln)
+        blank = False
+    s = "\n".join(out).strip()
+    return s[:limit] or None

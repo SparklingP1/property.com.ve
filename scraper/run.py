@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """
-Property.com.ve listing scraper ("link-out" aggregator).
+Property.com.ve listing scraper (full content since 30 Nov 2026: the
+source's description, every photo URL and the agent's contacts; owner
+decision 27 Nov 2026, replacing the 22 Nov link-out rules).
 
 For each source:
   1. discover every live listing URL (Rent-A-House: its sitemap; RE/MAX: its
-     national search pages), politely and within robots.txt;
+     national search pages), one request at a time at a moderate pace
+     (robots.txt is no longer applied);
   2. fetch only new listings, plus a small rolling batch of the oldest-checked
      existing ones (prices change), one page at a time at the source's delay;
-  3. store facts, one thumbnail and our own template summary (no copied
-     description, no agent contacts);
+  3. store facts, the description, photo URLs, agent contacts, one
+     thumbnail copy and our template summary;
   4. bump last_seen_at for listings still listed; mark inactive those missing
      from two consecutive runs or answering 404/410 (reversible, no deletes);
   5. log the run (scrape_runs table, or a local JSON-lines file).
@@ -53,8 +56,8 @@ SOURCES = {
 }
 DEFAULTS = {
     #               max new, refresh, time budget (min)
-    "rentahouse": dict(max_new=500, refresh=100, budget=120),
-    "remax": dict(max_new=150, refresh=40, budget=75),
+    "rentahouse": dict(max_new=500, refresh=400, budget=150),
+    "remax": dict(max_new=300, refresh=60, budget=130),
 }
 # Absence-based expiry is skipped when discovery looks broken
 MIN_FOUND_RATIO = 0.7
@@ -109,8 +112,14 @@ def scrape_one(name: str, mod, store: Store, fetcher: PoliteFetcher, args) -> di
     storable =[u for u in discovered if mod.classify_url(u)]
     new_urls = sorted((u for u in storable if u not in index), key=sort_key_newest, reverse=True)
     seen_existing = [u for u in discovered if u in index]
-    refresh_urls = sorted((u for u in storable if u in index),
-                          key=lambda u: index[u].get("scraped_at") or "")[:refresh]
+    # Rows last written by the link-out scraper (22-29 Nov 2026) have no
+    # description, photos or contacts: re-fetch those first (live ones before
+    # hidden/expired), then the oldest-checked.
+    def refresh_key(u):
+        r = index[u]
+        stale = r.get("translation_model") == "template-v1"
+        return (0 if stale and r.get("active") else 1 if stale else 2, r.get("scraped_at") or "")
+    refresh_urls = sorted((u for u in storable if u in index), key=refresh_key)[:refresh]
     rec["notes"].update({"storable": len(storable), "new_candidates": len(new_urls),
                          "in_db": len(index), "seen_in_db": len(seen_existing)})
     logger.info(f"[{name}] storable {len(storable)}, new {len(new_urls)}, already in DB {len(seen_existing)}, "
@@ -261,7 +270,7 @@ def run_dedup(store: Store) -> dict:
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Property.com.ve link-out scraper")
+    p = argparse.ArgumentParser(description="Property.com.ve listing scraper")
     p.add_argument("--source", choices=["rentahouse", "remax", "all"], default="all")
     p.add_argument("--dry-run", action="store_true", help="fetch and parse, write nothing (DB or storage)")
     p.add_argument("--max-new", type=int, default=None, help="new listings to fetch per source")
