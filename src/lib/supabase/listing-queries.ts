@@ -243,8 +243,9 @@ export async function getSimilarActiveListings(params: {
 }
 
 /**
- * One listing by English or Spanish slug, active or not, already stripped of
- * copied text and agent contacts (see toPublicListing).
+ * One listing by English or Spanish slug, active or not, through
+ * toPublicListing (full content for live rows since 30 Nov 2026; the cache key
+ * moved to v3 then, so pages stopped serving the stripped link-out rows).
  */
 export async function getListingBySlugCached(slug: string): Promise<PublicListing | null> {
   if (!isSafeSlug(slug)) return null;
@@ -263,7 +264,7 @@ export async function getListingBySlugCached(slug: string): Promise<PublicListin
       const row = data?.[0] as Record<string, unknown> | undefined;
       return row ? toPublicListing(row) : null;
     },
-    ['listing-by-slug-v2', slug, withDuplicateOf ? 'dup' : ''],
+    ['listing-by-slug-v3', slug, withDuplicateOf ? 'dup' : ''],
     { revalidate: LISTINGS_REVALIDATE_SECONDS, tags: [LISTINGS_CACHE_TAG] }
   )();
 }
