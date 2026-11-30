@@ -111,6 +111,14 @@ function formatAmenity(amenity: string, locale: string) {
 
   return labels[normalized]?.[localeKey] || toTitleCase(normalized);
 }
+/** wa.me needs the international number: old rows hold "+04247689228" (Venezuelan local format). */
+function toWhatsappNumber(raw: string | null | undefined): string | null {
+  let digits = (raw || '').replace(/\D/g, '');
+  if (/^0\d{10}$/.test(digits)) digits = `58${digits.slice(1)}`;
+  else if (/^4\d{9}$/.test(digits)) digits = `58${digits}`;
+  return digits.length >= 11 ? digits : null;
+}
+
 export function ListingDetail({ listing, unavailable = false }: ListingDetailProps) {
   const t = useTranslations('listing');
   const tDetail = useTranslations('propertyDetail');
@@ -127,12 +135,18 @@ export function ListingDetail({ listing, unavailable = false }: ListingDetailPro
   const image = listing.thumbnail_url;
   const gallery = Array.isArray(listing.image_urls) ? listing.image_urls : [];
   const descriptionEs = listing.description_full_es || listing.description_full || null;
-  const description =
-    locale === 'en' ? listing.description_full_en || descriptionEs : descriptionEs;
-  const descriptionIsSpanish = locale === 'en' && !listing.description_full_en && !!descriptionEs;
-  const agentPhone = listing.agent_phone?.replace(/[^\d+]/g, '') || null;
-  const agentWhatsapp = listing.agent_whatsapp?.replace(/\D/g, '') || null;
-  const hasContact = !unavailable && !!(listing.agent_name || agentPhone || agentWhatsapp || listing.agent_email);
+  // About half the old "English" descriptions are copies of the Spanish text.
+  const descriptionEn =
+    listing.description_full_en && listing.description_full_en.trim() !== (descriptionEs || '').trim()
+      ? listing.description_full_en
+      : null;
+  const description = locale === 'en' ? descriptionEn || descriptionEs : descriptionEs;
+  const descriptionIsSpanish = locale === 'en' && !descriptionEn && !!descriptionEs;
+  const phoneIntl = toWhatsappNumber(listing.agent_phone);
+  const agentPhone = phoneIntl ? `+${phoneIntl}` : null;
+  const agentWhatsapp = toWhatsappNumber(listing.agent_whatsapp);
+  const canContact = !unavailable && !!(agentPhone || agentWhatsapp || listing.agent_email);
+  const hasContact = !unavailable && (canContact || !!listing.agent_name);
   const displayTitle = (locale === 'en' ? listing.title_en || listing.title : listing.title) || '';
   const summary = getListingSummary(listing, locale, { includePrice: !unavailable });
   const sourceName = getSourceName(listing.source);
@@ -337,7 +351,7 @@ export function ListingDetail({ listing, unavailable = false }: ListingDetailPro
       <div className="bg-primary-50 rounded-xl p-6">
         {hasContact && (
           <div className="mb-5">
-            <h2 className="text-xl font-semibold mb-3">{t('contactAgent')}</h2>
+            {canContact && <h2 className="text-xl font-semibold mb-3">{t('contactAgent')}</h2>}
             {listing.agent_name && (
               <p className="flex items-center gap-2 mb-1">
                 <User className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -366,7 +380,7 @@ export function ListingDetail({ listing, unavailable = false }: ListingDetailPro
                   className="inline-flex items-center px-4 py-2 rounded-lg bg-primary text-white font-semibold hover:bg-primary-700"
                 >
                   <Phone className="mr-2 h-4 w-4" aria-hidden="true" />
-                  {t('call')} {listing.agent_phone}
+                  {t('call')} {agentPhone}
                 </a>
               )}
               {listing.agent_email && (

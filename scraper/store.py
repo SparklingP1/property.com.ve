@@ -222,13 +222,19 @@ class Store:
         if self.has_cols.get("expired_reason"):
             row["expired_reason"] = None
         if existing:
+            # A page that yielded no description / no agent keeps what we have
+            # (a source layout change must not blank good rows).
+            if not f.description:
+                for c in ("description_full", "description_full_es"):
+                    row.pop(c, None)
+            if not any((f.agent_name, f.agent_phone, f.agent_email, f.agent_whatsapp)):
+                for c in ("agent_name", "agent_phone", "agent_email", "agent_whatsapp"):
+                    row.pop(c, None)
             thumb = existing.get("thumbnail_url") or thumb_url
             row["thumbnail_url"] = thumb
             if f.photo_urls:
                 row["image_urls"] = f.photo_urls
-            # an English description (old Gemini translation) stays unless the source text is gone
-            if not f.description:
-                row["description_full_en"] = None
+            # an old English translation (Gemini) is kept; the page ignores it when it equals the Spanish
         else:
             pid = property_id_for(f.source_url)
             row.update({

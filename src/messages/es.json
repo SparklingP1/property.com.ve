@@ -384,7 +384,7 @@
     "lastListedPrice": "Último precio publicado",
     "lastListedPriceNote": "Es el precio que tenía el anuncio cuando estaba activo, no una oferta vigente.",
     "similarInTown": "Inmuebles parecidos disponibles en {location}",
-    "contactViaSource": "Para ver más fotos, la descripción completa o contactar al anunciante, abre el anuncio original en {source}."
+    "contactViaSource": "Contacta al agente con los datos de esta página o desde el anuncio original en {source}."
   },
   "seoPage": {
     "noPropertiesAvailable": "No Hay Inmuebles Disponibles Actualmente",

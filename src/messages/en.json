@@ -384,7 +384,7 @@
     "lastListedPrice": "Last listed price",
     "lastListedPriceNote": "This was the asking price while the listing was active, not a current offer.",
     "similarInTown": "Similar properties available in {location}",
-    "contactViaSource": "For more photos, the full description or to contact the advertiser, open the original listing on {source}."
+    "contactViaSource": "Contact the agent using the details on this page or through the original listing on {source}."
   },
   "seoPage": {
     "noPropertiesAvailable": "No Properties Currently Available",

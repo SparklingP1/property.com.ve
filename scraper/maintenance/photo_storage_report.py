@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""How much Supabase Storage the copied photos use (read-only).
+"""DO NOT ACT ON THIS REPORT (30 Nov 2026): full content is back (#503) and
+restored galleries load the stored image-1..N files. Deleting them breaks
+listing pages.
+
+How much Supabase Storage the copied photos use (read-only).
 
 The old scraper re-hosted every photo of every listing in the
 `property-images` bucket as {pid}/image-{n}.{ext}. The link-out rule keeps

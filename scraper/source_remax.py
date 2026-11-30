@@ -313,17 +313,14 @@ def parse(url: str, html: str) -> Optional[ListingFacts]:
         wa = box.find("a", href=re.compile(r"wa\.me/\d+"))
         if wa:
             f.agent_whatsapp = "+" + re.search(r"wa\.me/(\d+)", wa["href"]).group(1)
-        mail = box.find("a", href=re.compile(r"^mailto:[^?]"))
-        if mail:
-            f.agent_email = mail["href"][7:].split("?")[0].strip() or None
+        mail = box.find(id="_email_popover")   # the agent's; "_email_popover_inmo" is the office's
+        if mail and "@" in (mail.get("data-correo") or ""):
+            f.agent_email = mail["data-correo"].strip()
     if not f.agent_name:
         for img in soup.find_all("img"):
             if "novus/perfil" in (img.get("src") or "") and "asesores" in img["src"] and img.get("alt"):
                 f.agent_name = img["alt"].strip()
                 break
-    if not f.agent_email:
-        m = re.search(r"[\w.+-]+@[\w.-]*remax[\w.-]*\.ve", html)
-        f.agent_email = m.group(0) if m else None
 
     if f.price is None and not f.area_sqm:
         return None
