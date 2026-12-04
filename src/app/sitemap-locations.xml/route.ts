@@ -16,39 +16,48 @@ export async function GET() {
   try {
     const supabase = createServiceClient();
 
-    // Get unique states with active listings
-    const { data: statesData, error: statesError } = await supabase
-      .from('listings')
-      .select('state')
-      .eq('active', true)
-      .eq('transaction_type', 'sale')
-      .not('state', 'is', null);
+    // PostgREST returns at most 1,000 rows per request, so page through the
+    // whole sale stock (before 4 Dec 2026 only the first 1,000 rows counted).
+    const rows: { state: string | null; city: string | null }[] = [];
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from('listings')
+        .select('state, city')
+        .eq('active', true)
+        .eq('transaction_type', 'sale')
+        .not('state', 'is', null)
+        .order('id')
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(error.message);
+      rows.push(...(data || []));
+      if (!data || data.length < PAGE) break;
+    }
 
-    if (statesError) throw new Error(statesError.message);
+    // The location pages match the slug back to the name with dashes as
+    // spaces (case-insensitive), so names with accents or punctuation
+    // ("Táchira", "Nueva Esparta (Isla de Margarita)") 404 today. Keep them out
+    // until the pages resolve them.
+    const resolves = (name: string | null) =>
+      !!name && slugify(name).replace(/-/g, ' ') === name.trim().toLowerCase();
 
-    const uniqueStates = [...new Set(statesData?.map((s) => s.state) || [])];
-
+    const uniqueStates = [...new Set(rows.map((r) => r.state))];
     uniqueStates.forEach((state) => {
-      if (state) {
+      if (state && resolves(state)) {
         paths.push(`/property/${slugify(state)}`);
       }
     });
 
-    // Get unique cities with active listings
-    const { data: citiesData, error: citiesError } = await supabase
-      .from('listings')
-      .select('city, state')
-      .eq('active', true)
-      .eq('transaction_type', 'sale')
-      .not('city', 'is', null);
-
-    if (citiesError) throw new Error(citiesError.message);
-
-    const uniqueCities = [
-      ...new Set(
-        citiesData?.map((c) => `${c.city}|${c.state}`).filter((c) => c && !c.startsWith('|')) || []
-      ),
-    ];
+    // Towns with fewer than 3 listings stay reachable but out of the sitemap
+    // (about half the towns; near-empty pages).
+    const cityCounts = new Map<string, number>();
+    rows.forEach((r) => {
+      if (resolves(r.city) && resolves(r.state)) {
+        const key = `${r.city}|${r.state}`;
+        cityCounts.set(key, (cityCounts.get(key) || 0) + 1);
+      }
+    });
+    const uniqueCities = [...cityCounts].filter(([, n]) => n >= 3).map(([k]) => k);
 
     uniqueCities.forEach((cityState) => {
       const [city, state] = cityState.split('|');
