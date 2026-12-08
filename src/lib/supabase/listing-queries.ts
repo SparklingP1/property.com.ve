@@ -26,6 +26,7 @@ import {
   type PublicListing,
 } from '@/lib/listing-public';
 import type { Listing } from '@/types/listing';
+import { slugify } from '@/lib/slug';
 
 /** 6 hours. Type × town pages, hubs, grids and listing pages. */
 export const LISTINGS_REVALIDATE_SECONDS = 21600;
@@ -37,8 +38,9 @@ const MEDIAN_MIN_PRICE = 1000;
 const MEDIAN_MAX_PRICE = 20_000_000;
 
 export interface LocationFilters {
-  city?: string | null;
-  state?: string | null;
+  /** One name, or every stored spelling of one place (matched case-insensitively). */
+  city?: string | string[] | null;
+  state?: string | string[] | null;
   property_type?: string | null;
   bedrooms?: number | string | null;
   transaction_type?: 'sale' | 'rent';
@@ -62,18 +64,31 @@ function applyFilters<Q extends { eq: any; ilike: any; is: any }>(query: Q, filt
     excludeDuplicates: !!filters.exclude_duplicates,
     transactionType: filters.transaction_type || 'sale',
   });
-  if (filters.city) q = q.ilike('city', filters.city);
-  if (filters.state) q = q.ilike('state', filters.state);
+  q = nameFilter(q, 'city', filters.city);
+  q = nameFilter(q, 'state', filters.state);
   if (filters.property_type) q = q.eq('property_type', filters.property_type);
   if (filters.bedrooms) q = q.eq('bedrooms', Number(filters.bedrooms));
   return q;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function nameFilter<Q extends { ilike: any; or?: any }>(q: Q, column: 'city' | 'state', value: string | string[] | null | undefined): Q {
+  const names = (Array.isArray(value) ? value : value ? [value] : []).filter(Boolean);
+  if (names.length === 0) return q;
+  if (names.length === 1) return q.ilike(column, names[0]);
+  // Several spellings of one place ("Lechería", "Lecheria"): any of them.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (q as any).or(names.map((n) => `${column}.ilike."${n}"`).join(','));
+}
+
+const nameKey = (value: string | string[] | null | undefined) =>
+  (Array.isArray(value) ? [...value].sort() : value ? [value] : []).join('|').toLowerCase();
+
 function filterKey(filters: LocationFilters): string {
   return JSON.stringify([
     filters.transaction_type || '',
-    (filters.city || '').toLowerCase(),
-    (filters.state || '').toLowerCase(),
+    nameKey(filters.city),
+    nameKey(filters.state),
     filters.property_type || '',
     filters.bedrooms ? String(filters.bedrooms) : '',
     filters.exclude_duplicates ? 'nodup' : '',
@@ -304,4 +319,103 @@ export function getListingUrlFieldsById(id: string) {
     ['listing-url-by-id-v1', id],
     { revalidate: LISTINGS_REVALIDATE_SECONDS, tags: [LISTINGS_CACHE_TAG] }
   )();
+}
+
+/** One URL slug and every stored spelling that slugifies to it. */
+export interface LocationSlugEntry {
+  /** Distinct spellings (case-insensitively): accented first, then the most common. */
+  names: string[];
+  /** Active sale listings across all spellings. */
+  count: number;
+}
+
+export interface LocationSlugMap {
+  /** stateSlug → entry */
+  states: Record<string, LocationSlugEntry>;
+  /** "stateSlug/citySlug" → entry */
+  cities: Record<string, LocationSlugEntry>;
+}
+
+/**
+ * Slug → stored names for every state and town with active sale stock, so
+ * /property/tachira finds "Táchira" (and "Tachira") and
+ * /property/nueva-esparta-isla-de-margarita finds "Nueva Esparta (Isla de
+ * Margarita)". Before Dec 2026 the pages turned hyphens into spaces and matched
+ * with ilike, which 404'd any name with an accent or punctuation. Pages through
+ * all rows (PostgREST caps at 1,000) once per cache window.
+ */
+export const getLocationSlugMap = unstable_cache(
+  async (): Promise<LocationSlugMap> => {
+    const client = createServiceClient();
+    const stateTally = new Map<string, Map<string, number>>();
+    const cityTally = new Map<string, Map<string, number>>();
+    const add = (tally: Map<string, Map<string, number>>, key: string, name: string) => {
+      const names = tally.get(key) ?? new Map<string, number>();
+      names.set(name, (names.get(name) ?? 0) + 1);
+      tally.set(key, names);
+    };
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await client
+        .from('listings')
+        .select('state, city')
+        .eq('active', true)
+        .eq('transaction_type', 'sale')
+        .not('state', 'is', null)
+        .order('id')
+        .range(from, from + PAGE - 1);
+      raise('location-slugs', error);
+      for (const row of data || []) {
+        const state = row.state as string | null;
+        const stateSlug = state ? slugify(state) : '';
+        if (!state || !stateSlug) continue;
+        add(stateTally, stateSlug, state);
+        const city = row.city as string | null;
+        const citySlug = city ? slugify(city) : '';
+        if (city && citySlug) add(cityTally, `${stateSlug}/${citySlug}`, city);
+      }
+      if (!data || data.length < PAGE) break;
+    }
+    const toEntries = (tally: Map<string, Map<string, number>>) => {
+      const out: Record<string, LocationSlugEntry> = {};
+      for (const [key, names] of tally) {
+        // Accented spelling first (correct Spanish, and the one shown on the
+        // page), then the most common.
+        const accented = (n: string) => (/[^\x00-\x7f]/.test(n) ? 1 : 0);
+        const sorted = [...names].sort((a, b) => accented(b[0]) - accented(a[0]) || b[1] - a[1]);
+        const seen = new Set<string>();
+        const distinct: string[] = [];
+        for (const [name] of sorted) {
+          // ilike ignores case, so "CUBIRO" and "Cubiro" need one filter value.
+          // Names with a quote or backslash cannot be quoted safely in a
+          // PostgREST or() filter; none exist today.
+          if (seen.has(name.toLowerCase()) || /["\\]/.test(name)) continue;
+          seen.add(name.toLowerCase());
+          distinct.push(name);
+        }
+        if (distinct.length) out[key] = { names: distinct, count: sorted.reduce((n, [, c]) => n + c, 0) };
+      }
+      return out;
+    };
+    return { states: toEntries(stateTally), cities: toEntries(cityTally) };
+  },
+  ['location-slug-map-v1'],
+  { revalidate: LISTINGS_REVALIDATE_SECONDS, tags: [LISTINGS_CACHE_TAG] }
+);
+
+/**
+ * Stored names for a /property/[state]/[city] URL, or null when the slug has
+ * no active sale stock (the page then 404s, as it did before).
+ */
+export async function resolveLocationSlugs(
+  stateSlug: string,
+  citySlug?: string
+): Promise<{ state: string[]; city: string[] | null } | null> {
+  const { states, cities } = await getLocationSlugMap();
+  const state = states[stateSlug];
+  if (!state) return null;
+  if (!citySlug) return { state: state.names, city: null };
+  const city = cities[`${stateSlug}/${citySlug}`];
+  if (!city) return null;
+  return { state: state.names, city: city.names };
 }

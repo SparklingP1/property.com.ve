@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { getLocationListings, getLocationStats } from '@/lib/supabase/listing-queries';
+import { getLocationListings, getLocationStats, resolveLocationSlugs } from '@/lib/supabase/listing-queries';
 import { ListingGrid } from '@/components/listings/listing-grid';
 import { Link } from '@/i18n/navigation';
 import { MapPin, Home, TrendingUp, Bed } from 'lucide-react';
@@ -15,8 +15,10 @@ export async function generateMetadata({
   params,
 }: CityPageProps): Promise<Metadata> {
   const { locale, state, city } = await params;
-  const cityName = city.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-  const stateName = state.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const titleCase = (slug: string) => slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const resolved = await resolveLocationSlugs(state, city);
+  const cityName = resolved?.city?.[0] ?? titleCase(city);
+  const stateName = resolved?.state[0] ?? titleCase(state);
   const t = await getTranslations({ locale, namespace: 'aggregate' });
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://property.com.ve';
   const path = `/property/${state}/${city}`;
@@ -51,9 +53,15 @@ export default async function CityPage({ params }: CityPageProps) {
   const tNav = await getTranslations('nav');
   // Cached, lean stats (exact count, median USD price, facets) and a capped
   // card-columns grid. Only active sale listings.
+  // Slug → every stored spelling ("Lechería", "Lecheria"); accents and
+  // punctuation 404'd before Dec 2026.
+  const resolved = await resolveLocationSlugs(stateSlug, citySlug);
+  if (!resolved?.city) {
+    notFound();
+  }
   const filters = {
-    state: stateSlug.replace(/-/g, ' '),
-    city: citySlug.replace(/-/g, ' '),
+    state: resolved.state,
+    city: resolved.city,
     transaction_type: 'sale' as const,
   };
   const [stats, listings] = await Promise.all([
@@ -65,8 +73,8 @@ export default async function CityPage({ params }: CityPageProps) {
     notFound();
   }
 
-  const cityName = listings[0].city || citySlug.replace(/-/g, ' ');
-  const stateName = listings[0].state || stateSlug.replace(/-/g, ' ');
+  const cityName = resolved.city[0];
+  const stateName = resolved.state[0];
   const totalListings = stats.total ?? listings.length;
   const medianPrice = stats.medianPrice ?? 0;
   const propertyTypes = stats.propertyTypes;

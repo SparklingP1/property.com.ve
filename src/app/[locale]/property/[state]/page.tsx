@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { getLocationListings, getLocationStats } from '@/lib/supabase/listing-queries';
+import { getLocationListings, getLocationStats, resolveLocationSlugs } from '@/lib/supabase/listing-queries';
 import { ListingGrid } from '@/components/listings/listing-grid';
 import { slugify } from '@/lib/slug';
 import { Link } from '@/i18n/navigation';
@@ -16,7 +16,8 @@ export async function generateMetadata({
   params,
 }: StatePageProps): Promise<Metadata> {
   const { locale, state } = await params;
-  const stateName = state.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const resolved = await resolveLocationSlugs(state);
+  const stateName = resolved?.state[0] ?? state.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   const t = await getTranslations({ locale, namespace: 'aggregate' });
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://property.com.ve';
   const path = `/property/${state}`;
@@ -49,7 +50,13 @@ export default async function StatePage({ params }: StatePageProps) {
   const tNav = await getTranslations('nav');
   // Cached, lean stats (exact count, median USD price, facets) and a capped
   // card-columns grid. Only active sale listings.
-  const filters = { state: stateSlug.replace(/-/g, ' '), transaction_type: 'sale' as const };
+  // Slug → every stored spelling ("Táchira", "Tachira"); accents and
+  // punctuation 404'd before Dec 2026.
+  const resolved = await resolveLocationSlugs(stateSlug);
+  if (!resolved) {
+    notFound();
+  }
+  const filters = { state: resolved.state, transaction_type: 'sale' as const };
   const [stats, listings] = await Promise.all([
     getLocationStats(filters),
     getLocationListings(filters, 50),
@@ -59,8 +66,11 @@ export default async function StatePage({ params }: StatePageProps) {
     notFound();
   }
 
-  const cities = stats.cities;
-  const stateName = listings[0].state || stateSlug.replace(/-/g, ' ');
+  // One link per town: spellings that share a URL ("Lechería", "Lecheria") collapse.
+  const cities = stats.cities.filter(
+    (city, i, all) => all.findIndex((c) => slugify(c) === slugify(city)) === i
+  );
+  const stateName = resolved.state[0];
   const totalListings = stats.total ?? listings.length;
   const medianPrice = stats.medianPrice ?? 0;
   const propertyTypes = stats.propertyTypes;
