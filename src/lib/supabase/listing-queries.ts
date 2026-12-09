@@ -321,6 +321,19 @@ export function getListingUrlFieldsById(id: string) {
   )();
 }
 
+/**
+ * State slugs that are another source's name for a state we already have a
+ * page for. Their listings fold into the main page and their URLs redirect
+ * there permanently (Dec 2026). RE/MAX writes "Nueva Esparta (Isla de
+ * Margarita)" and "Distrito Capital"; Rent-A-House writes "Nueva Esparta" and
+ * "Distrito Metropolitano" (2,501 listings, the existing Caracas page).
+ */
+export const STATE_SLUG_ALIASES: Record<string, string> = {
+  'nueva-esparta-isla-de-margarita': 'nueva-esparta',
+  'distrito-capital': 'distrito-metropolitano',
+  'distrito-capital-miranda': 'distrito-metropolitano',
+};
+
 /** One URL slug and every stored spelling that slugifies to it. */
 export interface LocationSlugEntry {
   /** Distinct spellings (case-insensitively): accented first, then the most common. */
@@ -367,7 +380,8 @@ export const getLocationSlugMap = unstable_cache(
       raise('location-slugs', error);
       for (const row of data || []) {
         const state = row.state as string | null;
-        const stateSlug = state ? slugify(state) : '';
+        const rawSlug = state ? slugify(state) : '';
+        const stateSlug = STATE_SLUG_ALIASES[rawSlug] ?? rawSlug;
         if (!state || !stateSlug) continue;
         add(stateTally, stateSlug, state);
         const city = row.city as string | null;
@@ -399,7 +413,7 @@ export const getLocationSlugMap = unstable_cache(
     };
     return { states: toEntries(stateTally), cities: toEntries(cityTally) };
   },
-  ['location-slug-map-v1'],
+  ['location-slug-map-v2'],
   { revalidate: LISTINGS_REVALIDATE_SECONDS, tags: [LISTINGS_CACHE_TAG] }
 );
 

@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { getLocationListings, getLocationStats, resolveLocationSlugs } from '@/lib/supabase/listing-queries';
+import { getLocationListings, getLocationStats, resolveLocationSlugs, STATE_SLUG_ALIASES } from '@/lib/supabase/listing-queries';
 import { ListingGrid } from '@/components/listings/listing-grid';
 import { Link } from '@/i18n/navigation';
 import { MapPin, Home, TrendingUp, Bed } from 'lucide-react';
@@ -53,6 +53,12 @@ export default async function CityPage({ params }: CityPageProps) {
   const tNav = await getTranslations('nav');
   // Cached, lean stats (exact count, median USD price, facets) and a capped
   // card-columns grid. Only active sale listings.
+  // Another source's name for a state we have a page for → that page.
+  const aliasOf = STATE_SLUG_ALIASES[stateSlug];
+  if (aliasOf) {
+    const target = `/property/${aliasOf}/${citySlug}`;
+    permanentRedirect(locale === 'en' ? `/en${target}` : target);
+  }
   // Slug → every stored spelling ("Lechería", "Lecheria"); accents and
   // punctuation 404'd before Dec 2026.
   const resolved = await resolveLocationSlugs(stateSlug, citySlug);
