@@ -2,7 +2,8 @@
 
 Same property = same fingerprint (town, neighbourhood, type, sale/rent,
 area rounded to 1 m², bedrooms) and prices within 3% of each other. The
-newest row (latest created_at, i.e. first seen most recently) is canonical;
+newest row (latest created_at, i.e. first seen most recently) is canonical,
+except that a LATE_SOURCES row never outranks another source's;
 the others point at it through listings.duplicate_of (migration 022).
 Nothing is deleted.
 """
@@ -16,6 +17,9 @@ from typing import Iterable
 from facts import facts_from_row, fingerprint
 
 PRICE_TOLERANCE = 0.03
+# Sources added later never take over a page that already exists: the duplicate
+# redirects to the canonical row, so an older source's (indexed) page must win.
+LATE_SOURCES = {"century21"}
 DEDUP_COLUMNS = ("id,source,source_url,created_at,price,currency,area_sqm,total_area_sqm,land_area_sqm,"
                  "bedrooms,bathrooms,property_type,transaction_type,city,neighborhood,state,active")
 
@@ -57,7 +61,8 @@ def find_groups(rows: Iterable[dict]) -> list:
     for _, members in by_fp.items():
         if len(members) < 2:
             continue
-        members.sort(key=lambda r: (r.get("created_at") or "", r["id"]), reverse=True)
+        members.sort(key=lambda r: (r.get("source") not in LATE_SOURCES, r.get("created_at") or "", r["id"]),
+                     reverse=True)
         clusters = []   # [canonical_row, [rows...]]
         for r in members:
             p = float(r["price"])

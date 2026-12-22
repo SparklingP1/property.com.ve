@@ -211,7 +211,8 @@ class Store:
             "agent_phone": f.agent_phone,
             "agent_email": f.agent_email,
             "agent_whatsapp": f.agent_whatsapp,
-            "agent_office": {"rentahouse": "Rent-A-House", "remax": "RE/MAX Venezuela"}.get(f.source),
+            "agent_office": {"rentahouse": "Rent-A-House", "remax": "RE/MAX Venezuela",
+                             "century21": "Century 21 Venezuela"}.get(f.source),
             "scraped_at": ts,
             "last_seen_at": ts,
             "active": live,
@@ -234,6 +235,8 @@ class Store:
             row["thumbnail_url"] = thumb
             if f.photo_urls:
                 row["image_urls"] = f.photo_urls
+            if f.description_en:
+                row["description_full_en"] = f.description_en
             # an old English translation (Gemini) is kept; the page ignores it when it equals the Spanish
         else:
             pid = property_id_for(f.source_url)
@@ -243,7 +246,7 @@ class Store:
                 "title_en": title_en(f),
                 "thumbnail_url": thumb_url,
                 "image_urls": f.photo_urls or ([thumb_url] if thumb_url else []),
-                "description_full_en": None,
+                "description_full_en": f.description_en,
                 "url_slug": url_slug_en(f, pid),
                 "url_slug_es": url_slug_es(f, pid),
                 "has_360_tour": False,

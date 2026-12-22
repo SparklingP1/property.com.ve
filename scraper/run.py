@@ -6,7 +6,7 @@ decision 27 Nov 2026, replacing the 22 Nov link-out rules).
 
 For each source:
   1. discover every live listing URL (Rent-A-House: its sitemap; RE/MAX: its
-     national search pages), one request at a time at a moderate pace
+     national search pages; Century 21: its results pages by type), one request at a time at a moderate pace
      (robots.txt is no longer applied);
   2. fetch only new listings, plus a small rolling batch of the oldest-checked
      existing ones (prices change), one page at a time at the source's delay;
@@ -39,6 +39,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import dedup  # noqa: E402
+import source_century21  # noqa: E402
 import source_remax  # noqa: E402
 import source_rentahouse  # noqa: E402
 from facts import summary_en, summary_es, title_en, title_es  # noqa: E402
@@ -53,15 +54,17 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 SOURCES = {
     "rentahouse": source_rentahouse,
     "remax": source_remax,
+    "century21": source_century21,
 }
 DEFAULTS = {
     #               max new, refresh, time budget (min)
     "rentahouse": dict(max_new=500, refresh=400, budget=150),
     "remax": dict(max_new=300, refresh=60, budget=130),
+    "century21": dict(max_new=300, refresh=100, budget=60),
 }
 # Absence-based expiry is skipped when discovery looks broken
 MIN_FOUND_RATIO = 0.7
-MIN_FOUND_FLOOR = {"rentahouse": 2000, "remax": 2000}
+MIN_FOUND_FLOOR = {"rentahouse": 2000, "remax": 2000, "century21": 800}
 
 
 def sort_key_newest(url: str):
@@ -88,7 +91,7 @@ def scrape_one(name: str, mod, store: Store, fetcher: PoliteFetcher, args) -> di
             disc = mod.discover(fetcher, max_pages=args.remax_max_pages, known_ids=known)
         else:
             disc = mod.discover(fetcher)
-            disc["complete"] = True
+            disc.setdefault("complete", True)
     except Exception as e:
         logger.error(f"[{name}] discovery failed: {e}")
         rec["notes"]["error"] = str(e)
@@ -130,7 +133,7 @@ def scrape_one(name: str, mod, store: Store, fetcher: PoliteFetcher, args) -> di
     if args.max_fetch is not None:
         queue = queue[:args.max_fetch]
     new_rows, upd_rows, gone_ids, refreshed = [], [], [], set()
-    skipped = fetch_err = 0
+    skipped = fetch_err = broken = 0
     t0 = time.monotonic()
     for i, (url, is_existing) in enumerate(queue):
         if time.monotonic() - t0 > budget_s:
@@ -142,6 +145,10 @@ def scrape_one(name: str, mod, store: Store, fetcher: PoliteFetcher, args) -> di
         if r.gone or (name == "remax" and r.ok and source_remax.is_not_found(r.text)):
             if url in index:
                 gone_ids.append(index[url]["id"])
+            continue
+        if r.status == 500 and getattr(mod, "BROKEN_PAGE_500", False):
+            # the source's own page is broken (about 1 in 10 at Century 21): not stored, tried again next run
+            broken += 1
             continue
         if not r.ok:
             fetch_err += 1
@@ -177,7 +184,7 @@ def scrape_one(name: str, mod, store: Store, fetcher: PoliteFetcher, args) -> di
             upd_rows = []
     rec["new"] += store.write_rows(new_rows, "new")
     rec["updated"] += store.write_rows(upd_rows, "update")
-    rec["notes"].update({"skipped_not_storable": skipped, "fetch_errors": fetch_err})
+    rec["notes"].update({"skipped_not_storable": skipped, "fetch_errors": fetch_err, "source_page_500": broken})
 
     # 4a. still listed: bump last_seen_at; bring back expired rows that returned
     to_touch = [u for u in seen_existing if u not in refreshed]
@@ -237,6 +244,10 @@ def scrape_one(name: str, mod, store: Store, fetcher: PoliteFetcher, args) -> di
     rec["notes"]["error_samples"] = store.errors[err_before:err_before + 10]
     attempted = max(1, rec["fetched"])
     rec["status"] = "ok" if fetch_err <= 0.2 * attempted else "degraded"
+    if broken > 20 and broken > 0.4 * attempted:
+        rec["status"] = "degraded"   # far above the usual share: the source is having trouble
+    if broken:
+        logger.info(f"[{name}] {broken} listing pages broken at the source (HTTP 500), skipped")
     rec["finished_at"] = now_iso()
     store.log_run(rec)
     logger.info(f"[{name}] {json.dumps({k: v for k, v in rec.items() if k != 'notes'})}")
@@ -271,7 +282,7 @@ def run_dedup(store: Store) -> dict:
 
 def parse_args():
     p = argparse.ArgumentParser(description="Property.com.ve listing scraper")
-    p.add_argument("--source", choices=["rentahouse", "remax", "all"], default="all")
+    p.add_argument("--source", choices=[*SOURCES, "all"], default="all")
     p.add_argument("--dry-run", action="store_true", help="fetch and parse, write nothing (DB or storage)")
     p.add_argument("--max-new", type=int, default=None, help="new listings to fetch per source")
     p.add_argument("--refresh", type=int, default=None, help="existing listings to re-check per source")
@@ -304,9 +315,12 @@ def main():
         "rentahouse.com.ve": source_rentahouse.MIN_DELAY,
         "www.remax.com.ve": source_remax.MIN_DELAY,
         "cdn.remax.com.ve": 0.5,
+        "www.century21.com.ve": source_century21.MIN_DELAY,
+        "cdn.21online.lat": 0.5,
         "cdn.resize.sparkplatform.com": 0.5,
         "cdn.photos.sparkplatform.com": 0.5,
     })
+    fetcher.no_retry_500 = (f"{source_century21.BASE}/propiedad/",)
     names = list(SOURCES) if args.source == "all" else [args.source]
     results = [scrape_one(n, SOURCES[n], store, fetcher, args) for n in names]
 

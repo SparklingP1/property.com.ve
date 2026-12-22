@@ -120,6 +120,8 @@ class PoliteFetcher:
         )
         self.min_delay = min_delay or {}
         self.obey_robots = obey_robots
+        # URL prefixes where a 500 means "this one page is broken", not "back off"
+        self.no_retry_500: tuple = ()
         self.robots: dict = {}
         self.last_hit: dict = {}
         self.requests = 0
@@ -207,6 +209,8 @@ class PoliteFetcher:
                 self.requests += 1
                 self.last_hit[host] = time.monotonic()
             # Rate-limited or server trouble: back off, and slow down for the rest of the run
+            if res.status == 500 and url.startswith(self.no_retry_500):
+                break
             if res.status in (429, 503) or (res.status >= 500) or res.status == 0:
                 if attempt == self.max_retries:
                     break

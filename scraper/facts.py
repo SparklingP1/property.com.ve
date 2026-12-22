@@ -47,7 +47,7 @@ PRICE_RANGE_USD = {"sale": (1_000, 20_000_000), "rent": (50, 50_000)}
 
 @dataclass
 class ListingFacts:
-    source: str                      # 'rentahouse' | 'remax'
+    source: str                      # 'rentahouse' | 'remax' | 'century21'
     source_url: str
     property_type: str               # one of STORED_TYPES (others are skipped)
     transaction_type: str            # 'sale' | 'rent'
@@ -74,6 +74,7 @@ class ListingFacts:
     has_360_tour: bool = False
     # Full content (27 Nov 2026)
     description: Optional[str] = None        # the source's own text, as written (Spanish)
+    description_en: Optional[str] = None     # the source's own English text, where it has one
     photo_urls: list = field(default_factory=list)   # every photo, source CDN, large size, in order
     agent_name: Optional[str] = None
     agent_phone: Optional[str] = None

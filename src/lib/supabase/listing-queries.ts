@@ -332,6 +332,7 @@ export const STATE_SLUG_ALIASES: Record<string, string> = {
   'nueva-esparta-isla-de-margarita': 'nueva-esparta',
   'distrito-capital': 'distrito-metropolitano',
   'distrito-capital-miranda': 'distrito-metropolitano',
+  'la-guaira': 'vargas',
 };
 
 /** One URL slug and every stored spelling that slugifies to it. */

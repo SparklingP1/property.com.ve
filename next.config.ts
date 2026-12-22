@@ -48,6 +48,10 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: 'https',
+        hostname: 'cdn.21online.lat',
+      },
+      {
+        protocol: 'https',
         hostname: 'remax.com.ve',
       },
       {
