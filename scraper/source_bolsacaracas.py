@@ -178,8 +178,10 @@ def parse(url: str, page: str) -> Optional[ListingFacts]:
             return None   # holiday lets: a daily price would read as a monthly one
         f.currency = "USD" if "us$" in money or "dólar" in money else "EUR" if "€" in money or "euro" in money else "VES"
 
-        if op == "sale" and f.currency == "USD" and f.price and f.price < MIN_SALE_PRICE:
-            f.price = None   # shown as "price on request"
+        # Prices marked in bolívares are dollar prices with the wrong currency
+        # picked ("Bs.1.200.000" for a flat): unknown, not guessed
+        if f.currency == "VES" or (op == "sale" and f.price and f.price < MIN_SALE_PRICE):
+            f.price, f.currency = None, "USD"   # shown as "price on request"
 
     built, land = _area(one("área construida")), _area(one("área terreno"))
     private = _area(one("área privada"))
@@ -191,10 +193,11 @@ def parse(url: str, page: str) -> Optional[ListingFacts]:
         f.bathrooms = _int(one("baños", "baño"))
         f.parking_spaces = _int(one("estacionamientos", "estacionamiento"))
 
-    # "Estado" appears twice: the state first, then new/used
+    # "Estado" is both the state and new/used; the state line is sometimes missing
+    conditions = {"usado": "used", "nuevo": "new"}
     states = fields.get("estado") or []
-    state = tidy_place(states[0]) if states else None
-    f.condition = {"usado": "used", "nuevo": "new"}.get(states[1].lower()) if len(states) > 1 else None
+    state = tidy_place(next((v for v in states if v and v.lower() not in conditions), None))
+    f.condition = next((conditions[v.lower()] for v in states if v.lower() in conditions), None)
     city, hood = tidy_place(one("ciudad")), tidy_place(one("urbanización", "zona", "sector"))
     if city and hood and city.lower() in REGIONS and hood.lower() in TOWNS:
         city, hood = hood, None
@@ -202,6 +205,8 @@ def parse(url: str, page: str) -> Optional[ListingFacts]:
         city = "Margarita"
     f.city = city
     f.state = "Distrito Metropolitano" if city == "Caracas" else STATE_NAMES.get((state or "").lower(), state)
+    if not f.state:
+        raise ValueError("no state on the page")   # not stored; tried again next run
     f.neighborhood = hood if hood and hood.lower() != (city or "").lower() else None
     f.reference_code = one("código")
 
