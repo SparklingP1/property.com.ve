@@ -29,6 +29,7 @@ const SOURCE_LABELS: Record<string, string> = {
   'green-acres': 'Green-Acres',
   bienesonline: 'BienesOnline',
   century21: 'Century 21',
+  bolsacaracas: 'Bolsa Inmobiliaria Caracas',
 };
 
 export function getSourceName(source: string | null | undefined): string {

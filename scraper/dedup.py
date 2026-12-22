@@ -19,7 +19,8 @@ from facts import facts_from_row, fingerprint
 PRICE_TOLERANCE = 0.03
 # Sources added later never take over a page that already exists: the duplicate
 # redirects to the canonical row, so an older source's (indexed) page must win.
-LATE_SOURCES = {"century21"}
+# Higher = added later; the lowest rank wins, then the newest row.
+LATE_SOURCES = {"century21": 1, "bolsacaracas": 2}
 DEDUP_COLUMNS = ("id,source,source_url,created_at,price,currency,area_sqm,total_area_sqm,land_area_sqm,"
                  "bedrooms,bathrooms,property_type,transaction_type,city,neighborhood,state,active")
 
@@ -61,7 +62,7 @@ def find_groups(rows: Iterable[dict]) -> list:
     for _, members in by_fp.items():
         if len(members) < 2:
             continue
-        members.sort(key=lambda r: (r.get("source") not in LATE_SOURCES, r.get("created_at") or "", r["id"]),
+        members.sort(key=lambda r: (-LATE_SOURCES.get(r.get("source"), 0), r.get("created_at") or "", r["id"]),
                      reverse=True)
         clusters = []   # [canonical_row, [rows...]]
         for r in members:

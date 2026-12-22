@@ -47,7 +47,7 @@ PRICE_RANGE_USD = {"sale": (1_000, 20_000_000), "rent": (50, 50_000)}
 
 @dataclass
 class ListingFacts:
-    source: str                      # 'rentahouse' | 'remax' | 'century21'
+    source: str                      # 'rentahouse' | 'remax' | 'century21' | 'bolsacaracas'
     source_url: str
     property_type: str               # one of STORED_TYPES (others are skipped)
     transaction_type: str            # 'sale' | 'rent'

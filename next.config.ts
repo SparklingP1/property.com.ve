@@ -52,6 +52,10 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: 'https',
+        hostname: 'image.wasi.co',
+      },
+      {
+        protocol: 'https',
         hostname: 'remax.com.ve',
       },
       {

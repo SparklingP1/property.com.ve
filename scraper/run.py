@@ -6,7 +6,7 @@ decision 27 Nov 2026, replacing the 22 Nov link-out rules).
 
 For each source:
   1. discover every live listing URL (Rent-A-House: its sitemap; RE/MAX: its
-     national search pages; Century 21: its results pages by type), one request at a time at a moderate pace
+     national search pages; Century 21 and Bolsa Inmobiliaria Caracas: their results pages by type), one request at a time at a moderate pace
      (robots.txt is no longer applied);
   2. fetch only new listings, plus a small rolling batch of the oldest-checked
      existing ones (prices change), one page at a time at the source's delay;
@@ -39,6 +39,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import dedup  # noqa: E402
+import source_bolsacaracas  # noqa: E402
 import source_century21  # noqa: E402
 import source_remax  # noqa: E402
 import source_rentahouse  # noqa: E402
@@ -55,16 +56,18 @@ SOURCES = {
     "rentahouse": source_rentahouse,
     "remax": source_remax,
     "century21": source_century21,
+    "bolsacaracas": source_bolsacaracas,
 }
 DEFAULTS = {
     #               max new, refresh, time budget (min)
     "rentahouse": dict(max_new=500, refresh=400, budget=150),
     "remax": dict(max_new=300, refresh=60, budget=130),
     "century21": dict(max_new=300, refresh=100, budget=60),
+    "bolsacaracas": dict(max_new=300, refresh=150, budget=45),
 }
 # Absence-based expiry is skipped when discovery looks broken
 MIN_FOUND_RATIO = 0.7
-MIN_FOUND_FLOOR = {"rentahouse": 2000, "remax": 2000, "century21": 800}
+MIN_FOUND_FLOOR = {"rentahouse": 2000, "remax": 2000, "century21": 800, "bolsacaracas": 1200}
 
 
 def sort_key_newest(url: str):
@@ -317,6 +320,9 @@ def main():
         "cdn.remax.com.ve": 0.5,
         "www.century21.com.ve": source_century21.MIN_DELAY,
         "cdn.21online.lat": 0.5,
+        "bolsainmobiliariacaracas.com": source_bolsacaracas.MIN_DELAY,
+        "image.wasi.co": 0.5,
+        "images.wasi.co": 0.5,
         "cdn.resize.sparkplatform.com": 0.5,
         "cdn.photos.sparkplatform.com": 0.5,
     })
