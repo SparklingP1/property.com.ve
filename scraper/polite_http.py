@@ -122,6 +122,9 @@ class PoliteFetcher:
         self.obey_robots = obey_robots
         # URL prefixes where a 500 means "this one page is broken", not "back off"
         self.no_retry_500: tuple = ()
+        # Hosts that set a cookie per page viewed: kept, the Cookie header outgrows
+        # the server's limit after ~600 pages and every later request gets a 400
+        self.no_cookie_hosts: tuple = ()
         self.robots: dict = {}
         self.last_hit: dict = {}
         self.requests = 0
@@ -194,6 +197,8 @@ class PoliteFetcher:
         delay *= self.slowdown.get(host, 1.0)
         for attempt in range(self.max_retries + 1):
             self._wait(host, delay)
+            if host in self.no_cookie_hosts:
+                self.client.cookies.clear()
             try:
                 r = self.client.get(url)
                 res = FetchResult(url, r.status_code, headers=dict(r.headers))

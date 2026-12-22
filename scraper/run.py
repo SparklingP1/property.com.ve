@@ -327,6 +327,7 @@ def main():
         "cdn.photos.sparkplatform.com": 0.5,
     })
     fetcher.no_retry_500 = (f"{source_century21.BASE}/propiedad/",)
+    fetcher.no_cookie_hosts = ("bolsainmobiliariacaracas.com",)
     names = list(SOURCES) if args.source == "all" else [args.source]
     results = [scrape_one(n, SOURCES[n], store, fetcher, args) for n in names]
 
