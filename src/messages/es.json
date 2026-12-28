@@ -154,6 +154,7 @@
     "viewOriginalOn": "Ver el anuncio original en {source}",
     "sourceLine": "Fuente: {source}",
     "lastSeenLine": "Visto por última vez: {date}",
+    "lastCheckedNote": "Última revisión: {date}. Confirma la disponibilidad en el anuncio original.",
     "linkOutNote": "Property.com.ve reúne inmuebles publicados en otros portales. Las fotos, la descripción completa y el contacto del anunciante están en el anuncio original en {source}.",
     "opensInNewTab": "(se abre en una pestaña nueva)",
     "viewPhotosOn": "Ver las {count} fotos en {source}",

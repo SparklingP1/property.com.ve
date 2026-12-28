@@ -31,6 +31,8 @@ interface ListingDetailProps {
   listing: PublicListing;
   /** Inactive listings: no contacts or source button, price shown as the last listed price. */
   unavailable?: boolean;
+  /** Set when the source has not been read for over 3 days: the date it last was. */
+  uncheckedSince?: string | null;
 }
 
 function normalizePhrase(value: string) {
@@ -119,7 +121,7 @@ function toWhatsappNumber(raw: string | null | undefined): string | null {
   return digits.length >= 11 ? digits : null;
 }
 
-export function ListingDetail({ listing, unavailable = false }: ListingDetailProps) {
+export function ListingDetail({ listing, unavailable = false, uncheckedSince = null }: ListingDetailProps) {
   const t = useTranslations('listing');
   const tDetail = useTranslations('propertyDetail');
   const locale = useLocale();
@@ -151,6 +153,7 @@ export function ListingDetail({ listing, unavailable = false }: ListingDetailPro
   const summary = getListingSummary(listing, locale, { includePrice: !unavailable });
   const sourceName = getSourceName(listing.source);
   const lastSeen = formatListingDate(listing.last_seen_at, locale);
+  const lastChecked = unavailable ? null : formatListingDate(uncheckedSince, locale);
   const price = formatListingPrice(listing.price, listing.currency, locale);
   const displayStyle = listing.property_style
     ? toTitleCase(
@@ -233,6 +236,9 @@ export function ListingDetail({ listing, unavailable = false }: ListingDetailPro
             </>
           )}
         </div>
+        {lastChecked && (
+          <p className="w-full text-sm text-muted-foreground">{t('lastCheckedNote', { date: lastChecked })}</p>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-6 py-6 border-y border-border mb-6">
@@ -415,7 +421,7 @@ export function ListingDetail({ listing, unavailable = false }: ListingDetailPro
         )}
         <p className={`text-sm text-muted-foreground ${unavailable ? '' : 'mt-4'}`}>
           {t('sourceLine', { source: sourceName })}
-          {lastSeen && (
+          {lastSeen && !lastChecked && (
             <>
               {' · '}
               {t('lastSeenLine', { date: lastSeen })}

@@ -284,6 +284,33 @@ export async function getListingBySlugCached(slug: string): Promise<PublicListin
   )();
 }
 
+/** A live listing is read from its source every day; past this, its page says when it was last checked. */
+const UNCHECKED_AFTER_MS = 3 * 86_400_000;
+
+function isUnchecked(lastSeenAt: string | null | undefined): boolean {
+  const seen = lastSeenAt ? Date.parse(lastSeenAt) : NaN;
+  return !Number.isNaN(seen) && Date.now() - seen > UNCHECKED_AFTER_MS;
+}
+
+/**
+ * The date a live listing was last read, if that is over 3 days ago; else null.
+ * A page nobody opened for days is served from an old cache entry, so an old
+ * cached date is confirmed against the live row (uncached) before it is shown.
+ */
+export async function getUncheckedSince(listing: {
+  id: string;
+  last_seen_at: string | null;
+}): Promise<string | null> {
+  if (!isUnchecked(listing.last_seen_at)) return null;
+  const { data, error } = await createServiceClient()
+    .from('listings')
+    .select('last_seen_at')
+    .eq('id', listing.id)
+    .maybeSingle();
+  if (error || !data) return null; // unknown: no line rather than a wrong one
+  return isUnchecked(data.last_seen_at) ? data.last_seen_at : null;
+}
+
 /** Row from seo_page_content for a type × town page (by English or Spanish slug). */
 export function getSeoPageContent(slug: string) {
   if (!isSafeSlug(slug)) return Promise.resolve(null);

@@ -11,6 +11,7 @@ import {
   getListingBySlugCached,
   getListingUrlFieldsById,
   getSimilarActiveListings,
+  getUncheckedSince,
 } from '@/lib/supabase/listing-queries';
 import {
   formatListingDate,
@@ -208,6 +209,7 @@ export default async function PropertyPage({ params, searchParams }: PropertyPag
   }
 
   const canonicalUrl = `${process.env.NEXT_PUBLIC_SITE_URL || 'https://property.com.ve'}${locale === 'en' ? '/en' : ''}${canonicalPath}`;
+  const uncheckedSince = await getUncheckedSince(listing);
 
   return (
     <>
@@ -225,7 +227,7 @@ export default async function PropertyPage({ params, searchParams }: PropertyPag
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2">
-            <ListingDetail listing={listing} />
+            <ListingDetail listing={listing} uncheckedSince={uncheckedSince} />
           </div>
 
           <div className="lg:col-span-1">

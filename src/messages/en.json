@@ -154,6 +154,7 @@
     "viewOriginalOn": "View the original listing on {source}",
     "sourceLine": "Source: {source}",
     "lastSeenLine": "Last seen: {date}",
+    "lastCheckedNote": "Last checked {date}. Confirm it is still available on the original listing.",
     "linkOutNote": "Property.com.ve gathers properties listed on other portals. The photos, full description and the advertiser's contact details are on the original listing on {source}.",
     "opensInNewTab": "(opens in a new tab)",
     "viewPhotosOn": "See all {count} photos on {source}",
